@@ -1,0 +1,60 @@
+# ================= TEMP EMAIL AUTO-CREATION =================
+class TempEmailGenerator:
+    def init(self):
+        self.temp_services = [
+            "https://www.1secmail.com/api/v1/",
+            "https://temp-mail.org/api/v1/",
+            "https://api.guerrillamail.com/ajax.php"
+        ]
+        self.active_accounts = []
+    
+    async def create_temp_account(self):
+        """Create temporary email account automatically"""
+        service = random.choice(self.temp_services)
+        
+        try:
+            if "1secmail" in service:
+                # Generate random email
+                domains = ["1secmail.com", "1secmail.org", "1secmail.net"]
+                username = ''.join(random.choices('abcdefghijklmnopqrstuvwxyz1234567890', k=10))
+                domain = random.choice(domains)
+                email = f"{username}@{domain}"
+                
+                return {
+                    "email": email,
+                    "password": "not_required",  # 1secmail doesn't need password for receiving
+                    "smtp_server": "not_available",  # Can't send from these
+                    "port": 0,
+                    "type": "receive_only"
+                }
+            
+            elif "guerrillamail" in service:
+                connector = proxy_rotator.create_proxy_connector()
+                async with aiohttp.ClientSession(connector=connector) as session:
+                    # Get email address
+                    params = {"f": "get_email_address"}
+                    async with session.get("https://api.guerrillamail.com/ajax.php", params=params) as resp:
+                        data = await resp.json()
+                        return {
+                            "email": data["email_addr"],
+                            "sid_token": data["sid_token"],
+                            "password": "not_required",
+                            "smtp_server": "not_available",
+                            "port": 0,
+                            "type": "receive_only",
+                            "expires": datetime.datetime.now() + datetime.timedelta(hours=1)
+                        }
+        
+        except Exception as e:
+            logging.error(f"Failed to create temp email: {e}")
+        
+        return None
+    
+    async def generate_sending_accounts(self, count=5):
+        """Generate multiple temp accounts (note: most temp emails can't SEND)"""
+        tasks = [self.create_temp_account() for _ in range(count)]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # Filter successful accounts
+        self.active_accounts = [r for r in results if r and isinstance(r, dict)]
+        return self.active_accounts
